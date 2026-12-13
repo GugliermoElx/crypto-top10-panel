@@ -1,5 +1,7 @@
 # crypto-top10-panel
 
+**[▶ Live demo](https://gugliermoelx.github.io/crypto-top10-panel/)**
+
 A glanceable, dark **crypto price panel**: the top 10 cryptocurrencies by
 24-hour trading volume, with the selected coin shown large — price, 24h
 change, high/low, volume and a 24h sparkline. Built to be checked at a
