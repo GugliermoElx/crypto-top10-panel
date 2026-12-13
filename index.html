@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crypto Top 10 Panel</title>
+<meta name="description" content="Glanceable panel with the top 10 cryptocurrencies by 24h volume. Public Binance data, no account, no API key.">
+<style>
+  :root {
+    --bg: #0c0e12; --panel: #151922; --panel-2: #1c2230;
+    --ink: #f4f6fa; --muted: #8b94a7; --accent: #f0b90b;
+    --up: #2ebd85; --down: #f6465d; --border: #232b3a; --radius: 16px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    display: flex; flex-direction: column; align-items: center;
+    padding: 20px 14px 40px; min-height: 100vh;
+  }
+  header, main { width: 100%; max-width: 720px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  h1 { font-size: 20px; margin: 0; }
+  h1 .dot { color: var(--accent); }
+  .controls { display: flex; align-items: center; gap: 10px; }
+  .toggle { display: flex; background: var(--panel); border: 1px solid var(--border);
+            border-radius: 999px; padding: 3px; }
+  .toggle button {
+    font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+    border: 0; border-radius: 999px; padding: 5px 14px;
+    background: transparent; color: var(--muted);
+  }
+  .toggle button.active { background: var(--accent); color: #191408; }
+  .updated { color: var(--muted); font-size: 12px; min-width: 74px; text-align: right; }
+
+  .featured {
+    margin-top: 16px; background: var(--panel); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 20px 22px 14px;
+  }
+  .featured .coin { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .featured .symbol { font-size: 26px; font-weight: 800; letter-spacing: .4px; }
+  .featured .name { color: var(--muted); font-size: 15px; }
+  .featured .rank { margin-left: auto; color: var(--muted); font-size: 13px; }
+  .featured .price { font-size: clamp(38px, 9vw, 56px); font-weight: 800;
+                     line-height: 1.1; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .change { font-weight: 700; font-variant-numeric: tabular-nums; }
+  .up { color: var(--up); } .down { color: var(--down); }
+  .featured .sub { color: var(--muted); font-size: 14px; margin-top: 2px; }
+  #spark { width: 100%; height: 120px; display: block; margin-top: 10px; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;
+           margin-top: 12px; border-top: 1px solid var(--border); padding-top: 12px; }
+  .stats .label { color: var(--muted); font-size: 11px; letter-spacing: 1.2px;
+                  text-transform: uppercase; }
+  .stats .value { font-size: 16px; font-weight: 600; margin-top: 3px;
+                  font-variant-numeric: tabular-nums; }
+
+  .list { margin-top: 14px; background: var(--panel); border: 1px solid var(--border);
+          border-radius: var(--radius); overflow: hidden; }
+  .row {
+    display: grid; grid-template-columns: 34px 1fr auto auto; gap: 12px;
+    align-items: center; padding: 13px 18px; cursor: pointer; width: 100%;
+    background: transparent; border: 0; border-bottom: 1px solid var(--border);
+    color: var(--ink); font: inherit; text-align: left;
+  }
+  .row:last-child { border-bottom: 0; }
+  .row:hover { background: var(--panel-2); }
+  .row.selected { background: var(--panel-2); box-shadow: inset 3px 0 0 var(--accent); }
+  .row .rank { color: var(--muted); font-size: 13px; }
+  .row .sym { font-weight: 700; }
+  .row .nm { color: var(--muted); font-size: 13px; margin-left: 8px; }
+  .row .pr { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .row .ch { min-width: 76px; text-align: right; }
+  .status { color: var(--muted); text-align: center; padding: 34px 16px; font-size: 15px; }
+  .status.error { color: var(--down); }
+  footer { margin-top: 18px; color: var(--muted); font-size: 12px; text-align: center;
+           max-width: 720px; }
+  @media (max-width: 420px) {
+    .row .nm { display: none; }
+    .stats .value { font-size: 14px; }
+    .updated { display: none; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Crypto Top 10<span class="dot">.</span></h1>
+  <div class="controls">
+    <span class="updated" id="updated"></span>
+    <div class="toggle" role="group" aria-label="Currency">
+      <button id="cur-usd" class="active" type="button">USD</button>
+      <button id="cur-eur" type="button">EUR</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="featured" id="featured" hidden>
+    <div class="coin">
+      <span class="symbol" id="f-symbol">—</span>
+      <span class="name" id="f-name"></span>
+      <span class="rank" id="f-rank"></span>
+    </div>
+    <div class="price" id="f-price">—</div>
+    <div class="sub"><span class="change" id="f-change"></span> <span id="f-period"></span></div>
+    <canvas id="spark" aria-label="24h price chart"></canvas>
+    <div class="stats">
+      <div><div class="label" id="lbl-high">Máx. 24 h</div><div class="value" id="f-high">—</div></div>
+      <div><div class="label" id="lbl-low">Mín. 24 h</div><div class="value" id="f-low">—</div></div>
+      <div><div class="label" id="lbl-vol">Volumen 24 h</div><div class="value" id="f-volume">—</div></div>
+    </div>
+  </section>
+
+  <section class="list" id="list">
+    <div class="status" id="status">Cargando precios…</div>
+  </section>
+</main>
+
+<footer id="footer"></footer>
+
+<script>
+"use strict";
+
+/* Public Binance market-data mirror: no account, no API key, and not
+   subject to the geo-restrictions of api.binance.com. */
+var API = "https://data-api.binance.vision/api/v3";
+var REFRESH_MS = 30000;
+
+/* Stablecoins / fiat tokens excluded from the ranking (base asset). */
+var EXCLUDED = {
+  USDT: 1, USDC: 1, FDUSD: 1, DAI: 1, TUSD: 1, BUSD: 1, USDP: 1, PYUSD: 1,
+  USD1: 1, RLUSD: 1, USDD: 1, FRAX: 1, LUSD: 1, AEUR: 1, EUR: 1, GBP: 1,
+  XUSD: 1, USDE: 1, USDG: 1, USDS: 1
+};
+
+var NAMES = {
+  BTC: "Bitcoin", ETH: "Ethereum", SOL: "Solana", XRP: "XRP", BNB: "BNB",
+  DOGE: "Dogecoin", ADA: "Cardano", TRX: "TRON", LINK: "Chainlink",
+  AVAX: "Avalanche", SUI: "Sui", LTC: "Litecoin", DOT: "Polkadot",
+  NEAR: "NEAR Protocol", UNI: "Uniswap", PEPE: "Pepe", ZEC: "Zcash",
+  HYPE: "Hyperliquid", XLM: "Stellar", HBAR: "Hedera", SHIB: "Shiba Inu"
+};
+
+var state = {
+  currency: "USD",        // "USD" | "EUR"
+  eurUsd: null,           // price of 1 EUR in USD (EURUSDT pair)
+  coins: [],              // top 10, ranked by 24h quote volume
+  selected: null,         // base symbol of the featured coin
+  klines: {}              // symbol -> array of close prices (24h, 15m)
+};
+
+function $(id) { return document.getElementById(id); }
+
+/* ---------- formatting ---------- */
+
+function convert(usd) {
+  return state.currency === "EUR" && state.eurUsd ? usd / state.eurUsd : usd;
+}
+
+function fmtPrice(usd) {
+  var v = convert(usd);
+  var digits = v >= 1000 ? 2 : v >= 1 ? 2 : v >= 0.01 ? 4 : 6;
+  var s = v.toLocaleString("es-ES", {
+    minimumFractionDigits: digits, maximumFractionDigits: digits
+  });
+  return state.currency === "EUR" ? s + " €" : "$" + s;
+}
+
+function fmtChange(pct) {
+  var sign = pct > 0 ? "+" : "";
+  return sign + pct.toFixed(2).replace(".", ",") + " %";
+}
+
+function fmtVolume(usd) {
+  var v = convert(usd);
+  var units = [[1e9, " mil M"], [1e6, " M"], [1e3, " mil"]];
+  for (var i = 0; i < units.length; i++) {
+    if (v >= units[i][0]) {
+      return (v / units[i][0]).toFixed(1).replace(".", ",") + units[i][1] +
+             (state.currency === "EUR" ? " €" : " $");
+    }
+  }
+  return fmtPrice(usd);
+}
+
+/* ---------- data ---------- */
+
+function fetchJson(path) {
+  return fetch(API + path).then(function (r) {
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return r.json();
+  });
+}
+
+function loadTop10() {
+  return Promise.all([
+    fetchJson("/ticker/24hr"),
+    fetchJson("/ticker/price?symbol=EURUSDT")
+  ]).then(function (results) {
+    var tickers = results[0];
+    state.eurUsd = parseFloat(results[1].price);
+    state.coins = tickers
+      .filter(function (t) {
+        if (t.symbol.slice(-4) !== "USDT") return false;
+        var base = t.symbol.slice(0, -4);
+        if (EXCLUDED[base]) return false;
+        if (/(UP|DOWN|BULL|BEAR)$/.test(base)) return false; // leveraged tokens
+        return parseFloat(t.quoteVolume) > 0;
+      })
+      .sort(function (a, b) {
+        return parseFloat(b.quoteVolume) - parseFloat(a.quoteVolume);
+      })
+      .slice(0, 10)
+      .map(function (t) {
+        return {
+          base: t.symbol.slice(0, -4),
+          symbol: t.symbol,
+          price: parseFloat(t.lastPrice),
+          change: parseFloat(t.priceChangePercent),
+          high: parseFloat(t.highPrice),
+          low: parseFloat(t.lowPrice),
+          volume: parseFloat(t.quoteVolume)
+        };
+      });
+    if (!state.selected ||
+        !state.coins.some(function (c) { return c.base === state.selected; })) {
+      state.selected = state.coins.length ? state.coins[0].base : null;
+    }
+  });
+}
+
+function loadKlines(symbol) {
+  // 96 candles x 15 min = last 24 hours.
+  return fetchJson("/klines?symbol=" + symbol + "&interval=15m&limit=96")
+    .then(function (rows) {
+      state.klines[symbol] = rows.map(function (r) { return parseFloat(r[4]); });
+    });
+}
+
+/* ---------- rendering ---------- */
+
+function selectedCoin() {
+  for (var i = 0; i < state.coins.length; i++) {
+    if (state.coins[i].base === state.selected) return state.coins[i];
+  }
+  return state.coins[0];
+}
+
+function drawSparkline() {
+  var coin = selectedCoin();
+  var canvas = $("spark");
+  var data = coin && state.klines[coin.symbol];
+  var dpr = window.devicePixelRatio || 1;
+  var w = canvas.clientWidth, h = canvas.clientHeight;
+  canvas.width = w * dpr; canvas.height = h * dpr;
+  var ctx = canvas.getContext("2d");
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, w, h);
+  if (!data || data.length < 2) return;
+
+  var min = Math.min.apply(null, data), max = Math.max.apply(null, data);
+  var pad = (max - min) * 0.12 || max * 0.01;
+  min -= pad; max += pad;
+  var up = data[data.length - 1] >= data[0];
+  var colour = up ? "#2ebd85" : "#f6465d";
+
+  function x(i) { return (i / (data.length - 1)) * (w - 8) + 4; }
+  function y(v) { return h - 6 - ((v - min) / (max - min)) * (h - 12); }
+
+  // area fill
+  ctx.beginPath();
+  data.forEach(function (v, i) { i ? ctx.lineTo(x(i), y(v)) : ctx.moveTo(x(i), y(v)); });
+  ctx.lineTo(x(data.length - 1), h); ctx.lineTo(x(0), h); ctx.closePath();
+  ctx.fillStyle = up ? "rgba(46,189,133,0.14)" : "rgba(246,70,93,0.14)";
+  ctx.fill();
+  // line
+  ctx.beginPath();
+  data.forEach(function (v, i) { i ? ctx.lineTo(x(i), y(v)) : ctx.moveTo(x(i), y(v)); });
+  ctx.strokeStyle = colour; ctx.lineWidth = 2; ctx.lineJoin = "round";
+  ctx.stroke();
+  // last point
+  ctx.beginPath();
+  ctx.arc(x(data.length - 1), y(data[data.length - 1]), 3.5, 0, Math.PI * 2);
+  ctx.fillStyle = colour; ctx.fill();
+}
+
+function render() {
+  var coin = selectedCoin();
+  if (!coin) return;
+  var rank = state.coins.indexOf(coin) + 1;
+
+  $("featured").hidden = false;
+  $("f-symbol").textContent = coin.base;
+  $("f-name").textContent = NAMES[coin.base] || "";
+  $("f-rank").textContent = "#" + rank + " por volumen";
+  $("f-price").textContent = fmtPrice(coin.price);
+  var ch = $("f-change");
+  ch.textContent = fmtChange(coin.change);
+  ch.className = "change " + (coin.change >= 0 ? "up" : "down");
+  $("f-period").textContent = "en 24 h";
+  $("f-high").textContent = fmtPrice(coin.high);
+  $("f-low").textContent = fmtPrice(coin.low);
+  $("f-volume").textContent = fmtVolume(coin.volume);
+  drawSparkline();
+
+  var list = $("list");
+  list.innerHTML = "";
+  state.coins.forEach(function (c, i) {
+    var row = document.createElement("button");
+    row.type = "button";
+    row.className = "row" + (c.base === state.selected ? " selected" : "");
+    row.innerHTML =
+      '<span class="rank">' + (i + 1) + "</span>" +
+      '<span><span class="sym"></span><span class="nm"></span></span>' +
+      '<span class="pr"></span>' +
+      '<span class="ch change ' + (c.change >= 0 ? "up" : "down") + '"></span>';
+    row.querySelector(".sym").textContent = c.base;
+    row.querySelector(".nm").textContent = NAMES[c.base] || "";
+    row.querySelector(".pr").textContent = fmtPrice(c.price);
+    row.querySelector(".ch").textContent = fmtChange(c.change);
+    row.addEventListener("click", function () { select(c.base); });
+    list.appendChild(row);
+  });
+
+  var now = new Date();
+  $("updated").textContent = now.toLocaleTimeString("es-ES",
+    { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+}
+
+function select(base) {
+  state.selected = base;
+  var coin = selectedCoin();
+  render();
+  if (coin && !state.klines[coin.symbol]) {
+    loadKlines(coin.symbol).then(drawSparkline).catch(function () {});
+  }
+}
+
+function refresh() {
+  loadTop10()
+    .then(function () {
+      var coin = selectedCoin();
+      return coin ? loadKlines(coin.symbol) : null;
+    })
+    .then(render)
+    .catch(function (err) {
+      if (!state.coins.length) {
+        $("status").textContent =
+          "No se pudieron cargar los precios (" + err.message + "). Reintentando…";
+        $("status").className = "status error";
+      }
+    });
+}
+
+/* ---------- wiring ---------- */
+
+function setCurrency(cur) {
+  state.currency = cur;
+  $("cur-usd").classList.toggle("active", cur === "USD");
+  $("cur-eur").classList.toggle("active", cur === "EUR");
+  render();
+}
+$("cur-usd").addEventListener("click", function () { setCurrency("USD"); });
+$("cur-eur").addEventListener("click", function () { setCurrency("EUR"); });
+window.addEventListener("resize", drawSparkline);
+
+$("footer").textContent =
+  "Datos públicos de Binance (data-api.binance.vision), sin cuenta ni clave API. " +
+  "Top 10 por volumen en 24 h, stablecoins excluidas. Se actualiza cada 30 s. " +
+  "Esto no es asesoramiento financiero.";
+
+refresh();
+setInterval(refresh, REFRESH_MS);
+</script>
+</body>
+</html>
